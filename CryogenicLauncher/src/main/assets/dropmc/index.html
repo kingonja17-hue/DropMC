@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b12" />
+  <title>DropMC</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip para leer manifiestos de .mrpack y .zip -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], display: ['"Plus Jakarta Sans"', 'sans-serif'] },
+          colors: { obsidian: '#080b12', card: '#101522', cardHover: '#151c2e' }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { background-color: #080b12; color: #f8fafc; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
+    .ambient-bg { background: radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 42%), radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.13) 0%, transparent 40%), #080b12; }
+    .glass { background: rgba(16, 21, 34, 0.8); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .glass-bar { background: rgba(8, 11, 18, 0.9); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    .glass-header { background: rgba(8, 11, 18, 0.86); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    .avatar-ring-admin { background: linear-gradient(135deg, #f59e0b, #10b981, #6366f1); }
+    .avatar-ring-mod { background: linear-gradient(135deg, #06b6d4, #6366f1, #a855f7); }
+    .avatar-ring-user { background: linear-gradient(135deg, #10b981, #06b6d4, #6366f1); }
+    .fab-gradient { background: linear-gradient(135deg, #10b981 0%, #059669 48%, #4f46e5 100%); box-shadow: 0 8px 24px -4px rgba(16, 185, 129, 0.45), 0 0 0 4px rgba(8, 11, 18, 0.92); }
+    .play-btn-gradient { background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 6px 20px -4px rgba(16, 185, 129, 0.5); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    canvas { touch-action: none; max-width: 100%; max-height: 100%; border-radius: 1rem; }
+    .pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+  </style>
+</head>
+<body class="ambient-bg min-h-screen text-slate-100 antialiased">
+
+  <!-- Toast de notificaciones -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] hidden pointer-events-none">
+    <div class="glass px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-medium border border-white/15">
+      <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+      <span id="toastText">Listo</span>
+    </div>
+  </div>
+
+  <!-- Pantalla de carga -->
+  <div id="loadingScreen" class="fixed inset-0 bg-obsidian flex flex-col items-center justify-center z-50">
+    <div class="w-16 h-16 rounded-2xl fab-gradient flex items-center justify-center shadow-2xl animate-pulse">
+      <i class="fa-solid fa-cubes text-white text-2xl"></i>
+    </div>
+    <h1 class="mt-5 font-display font-extrabold text-2xl bg-gradient-to-r from-emerald-400 to-indigo-400 bg-clip-text text-transparent">DropMC</h1>
+    <p class="mt-1.5 text-xs text-slate-400">Comunidad & Launcher de Modpacks Java</p>
+  </div>
+
+  <!-- Pantalla de autenticación -->
+  <div id="authScreen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-[400px]">
+      <div class="text-center mb-7">
+        <div class="w-16 h-16 mx-auto rounded-3xl fab-gradient flex items-center justify-center mb-4 shadow-xl">
+          <i class="fa-solid fa-cubes text-white text-2xl"></i>
+        </div>
+        <h1 class="font-display font-extrabold text-3xl text-white">Drop<span class="text-emerald-400">MC</span></h1>
+        <p class="text-sm text-slate-400 mt-1.5">Comparte y prueba modpacks de Minecraft Java</p>
+      </div>
+      <div class="glass rounded-3xl p-6 shadow-2xl">
+        <div class="grid grid-cols-2 p-1 rounded-2xl bg-black/40 border border-white/5 mb-5">
+          <button type="button" id="tabLogin" onclick="switchAuthTab('login')" class="py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white transition">Iniciar Sesión</button>
+          <button type="button" id="tabRegister" onclick="switchAuthTab('register')" class="py-2.5 text-xs font-semibold rounded-xl text-slate-400 transition">Registrarse</button>
+        </div>
+        <form id="authForm" class="space-y-3.5">
+          <div id="registerFields" class="hidden space-y-3.5">
+            <input type="text" id="regName" placeholder="Nick de Jugador" class="w-full px-4 py-3 bg-black/35 border border-white/10 rounded-2xl text-sm text-white focus:outline-none focus:border-emerald-500" />
+            <input type="text" id="regCode" placeholder="Código invitación (DROPMC2026)" class="w-full px-4 py-3 bg-black/35 border border-amber-500/35 rounded-2xl text-sm text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <input type="email" id="authEmail" required value="admin@dropmc.gg" placeholder="Correo" class="w-full px-4 py-3 bg-black/35 border border-white/10 rounded-2xl text-sm text-white focus:outline-none focus:border-emerald-500" />
+          <input type="password" id="authPass" required value="123456" placeholder="Contraseña" class="w-full px-4 py-3 bg-black/35 border border-white/10 rounded-2xl text-sm text-white focus:outline-none focus:border-emerald-500" />
+          <p id="authError" class="hidden text-xs text-rose-400 bg-rose-500/10 rounded-xl px-3 py-2"></p>
+          <button type="submit" id="authSubmitBtn" class="w-full py-3.5 rounded-2xl font-display font-bold text-sm text-white bg-gradient-to-r from-emerald-600 to-indigo-600 active:scale-[0.98] transition">Entrar a DropMC</button>
+        </form>
+        <p class="text-[11px] text-slate-500 mt-4 text-center">Invitación: <span id="hintInviteCode" class="text-amber-400 font-semibold">DROPMC2026</span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aplicación principal -->
+  <div id="appScreen" class="hidden max-w-md mx-auto min-h-screen relative pb-24">
+    <header class="sticky top-0 z-30 glass-header px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-2xl fab-gradient flex items-center justify-center shadow-md">
+          <i class="fa-solid fa-cubes text-white text-sm"></i>
+        </div>
+        <div>
+          <h1 class="font-display font-extrabold text-base leading-none text-white">Drop<span class="text-emerald-400">MC</span></h1>
+          <p id="userBadge" class="text-[11px] text-slate-400 mt-0.5 leading-none"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openNativeLauncher()" class="px-3 h-9 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/30 flex items-center gap-1.5 text-xs font-bold text-indigo-300 active:scale-95 transition">
+          <i class="fa-solid fa-gamepad"></i> Launcher
+        </button>
+        <button onclick="logout()" title="Salir" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-400 transition">
+          <i class="fa-solid fa-arrow-right-from-bracket text-sm"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Sección Feed de Modpacks -->
+    <main id="sectionFeed" class="px-3.5 pt-4 space-y-4">
+      <div class="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1" id="storiesStrip"></div>
+
+      <div onclick="openComposer()" class="glass rounded-3xl p-3.5 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition hover:bg-cardHover">
+        <div id="composerMiniAvatar" class="w-10 h-10 rounded-full p-[2px] avatar-ring-admin shrink-0">
+          <div class="w-full h-full rounded-full bg-obsidian flex items-center justify-center font-display font-bold text-xs text-white">A</div>
+        </div>
+        <div class="flex-1 text-sm text-slate-400 truncate">Publica un modpack (.mrpack / .zip) o captura...</div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i class="fa-solid fa-box-open text-xs"></i></span>
+          <span class="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center"><i class="fa-solid fa-image text-xs"></i></span>
+        </div>
+      </div>
+
+      <div id="postsList" class="space-y-4 pb-4"></div>
+    </main>
+
+    <!-- Sección Equipo y Roles -->
+    <section id="sectionMembers" class="hidden px-3.5 pt-4 space-y-4">
+      <div id="adminPanel" class="hidden glass rounded-3xl p-5 border border-emerald-500/30">
+        <h2 class="font-display font-bold text-sm text-white mb-1">Panel de Administrador</h2>
+        <p class="text-xs text-slate-400 mb-3">Código secreto para invitar creadores y testers a DropMC.</p>
+        <div class="flex gap-2">
+          <input type="text" id="inviteCodeInput" class="flex-1 bg-black/40 border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm font-semibold text-amber-300 focus:outline-none focus:border-emerald-500" />
+          <button onclick="updateInviteCode()" class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Guardar</button>
+        </div>
+      </div>
+      <div class="glass rounded-3xl p-4">
+        <div class="flex items-center justify-between mb-3.5 px-1">
+          <h3 class="font-display font-bold text-sm text-white">Creadores y Testers</h3>
+          <span id="membersCount" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300">0 miembros</span>
+        </div>
+        <div id="membersList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- Barra de navegación inferior -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 glass-bar px-6 pt-2.5 pb-safe">
+      <div class="flex items-center justify-between relative">
+        <button onclick="showSection('feed')" id="navFeed" class="flex flex-col items-center gap-1 text-emerald-400 w-16 transition">
+          <i class="fa-solid fa-cubes text-lg"></i><span class="text-[10px] font-semibold">Modpacks</span>
+        </button>
+        <button onclick="openComposer()" class="fab-gradient w-14 h-14 rounded-2xl flex items-center justify-center text-white -mt-7 active:scale-90 transition-transform">
+          <i class="fa-solid fa-plus text-xl"></i>
+        </button>
+        <button onclick="showSection('members')" id="navMembers" class="flex flex-col items-center gap-1 text-slate-400 w-16 transition">
+          <i class="fa-solid fa-user-group text-lg"></i><span class="text-[10px] font-semibold">Equipo</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Modal para crear publicación -->
+  <div id="composerModal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center">
+    <div onclick="closeComposer()" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-md glass rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-y-auto no-scrollbar border border-white/10">
+      <div class="flex items-center justify-between mb-3.5">
+        <button onclick="closeComposer()" class="text-xs text-slate-400 px-2 py-1 hover:text-white">Cancelar</button>
+        <h3 class="font-display font-bold text-sm text-white">Publicar en DropMC</h3>
+        <button id="publishBtn" onclick="createPost()" class="px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-indigo-600 text-xs font-bold text-white active:scale-95 transition">Publicar</button>
+      </div>
+
+      <input type="text" id="modpackTitleInput" placeholder="Nombre del Modpack (opcional)" class="w-full bg-black/35 border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white mb-2.5 focus:outline-none focus:border-emerald-500" />
+      <textarea id="postText" rows="3" placeholder="Describe los mods, requisitos de RAM, shaders o novedades..." class="w-full bg-black/35 border border-white/10 rounded-2xl p-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none"></textarea>
+
+      <!-- Vista previa del modpack seleccionado -->
+      <div id="modpackFilePreview" class="hidden mt-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-file-zipper text-lg"></i></div>
+          <div class="min-w-0">
+            <p id="mpFileName" class="text-xs font-bold text-white truncate">modpack.mrpack</p>
+            <p id="mpFileMeta" class="text-[11px] text-emerald-300 truncate">Analizando paquete...</p>
+          </div>
+        </div>
+        <button type="button" onclick="clearModpackFile()" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-300 shrink-0"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Campo opcional para enlace URL -->
+      <div id="urlInputBox" class="hidden mt-2.5">
+        <input type="url" id="modpackUrlInput" placeholder="https://... enlace directo a .mrpack o .zip" class="w-full bg-black/40 border border-indigo-500/30 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-400" />
+      </div>
+
+      <!-- Vista previa de la captura editada -->
+      <div id="previewContainer" class="hidden mt-3 relative">
+        <img id="finalImagePreview" class="w-full max-h-56 object-cover rounded-2xl border border-white/10 bg-black" alt="Vista previa" />
+        <div class="flex gap-2 mt-2">
+          <button type="button" onclick="openEditor()" class="flex-1 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold"><i class="fa-solid fa-wand-magic-sparkles"></i> Editar captura</button>
+          <button type="button" onclick="clearImage()" class="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold"><i class="fa-regular fa-trash-can"></i></button>
+        </div>
+      </div>
+
+      <input type="file" id="modpackInput" accept=".mrpack,.zip,application/zip,application/x-modrinth-modpack+zip" class="hidden" onchange="handleModpackSelect(event)" />
+      <input type="file" id="galleryInput" accept="image/*" class="hidden" onchange="handleImageSelect(event)" />
+
+      <div class="grid grid-cols-3 gap-2 mt-3.5">
+        <button type="button" onclick="document.getElementById('modpackInput').click()" class="py-2.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-bold text-emerald-300 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-file-zipper text-sm"></i> .mrpack / .zip
+        </button>
+        <button type="button" onclick="document.getElementById('galleryInput').click()" class="py-2.5 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[11px] font-bold text-indigo-300 flex flex-col items-center gap-1 transition">
+          <i class="fa-regular fa-images text-sm"></i> Captura
+        </button>
+        <button type="button" onclick="toggleUrlInput()" class="py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-bold text-slate-300 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-link text-sm"></i> Enlace URL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Editor de capturas -->
+  <div id="editorModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
+    <div class="px-4 py-3 glass-header flex items-center justify-between">
+      <button onclick="closeEditor()" class="text-xs text-slate-300 px-3 py-1.5 rounded-xl bg-white/5">Cancelar</button>
+      <span class="font-display font-bold text-sm text-white">Editor de Captura</span>
+      <button onclick="saveEditedImage()" class="text-xs font-bold text-white px-4 py-1.5 rounded-xl bg-emerald-600">Listo</button>
+    </div>
+    <div class="flex-1 flex items-center justify-center p-3 overflow-hidden relative bg-[#04060a]">
+      <canvas id="editorCanvas"></canvas>
+    </div>
+    <div class="p-4 glass-bar space-y-3 pb-safe">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button onclick="setDrawColor('#10b981')" class="w-6 h-6 rounded-full bg-emerald-500 ring-2 ring-white/40"></button>
+          <button onclick="setDrawColor('#ef4444')" class="w-6 h-6 rounded-full bg-red-500"></button>
+          <button onclick="setDrawColor('#6366f1')" class="w-6 h-6 rounded-full bg-indigo-500"></button>
+          <button onclick="setDrawColor('#f59e0b')" class="w-6 h-6 rounded-full bg-amber-500"></button>
+          <button onclick="setDrawColor('#ffffff')" class="w-6 h-6 rounded-full bg-white"></button>
+          <input type="color" id="drawColor" value="#10b981" class="w-6 h-6 rounded-full bg-transparent border-0" />
+        </div>
+        <input type="range" id="brushSize" min="2" max="18" value="5" class="w-20 accent-emerald-500" />
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="addTextToCanvas()" class="py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white"><i class="fa-solid fa-font text-emerald-400 mr-1"></i> Texto</button>
+        <button onclick="rotateImage()" class="py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white"><i class="fa-solid fa-rotate-right text-cyan-400 mr-1"></i> Rotar</button>
+        <button onclick="resetCanvas()" class="py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-white"><i class="fa-solid fa-arrow-rotate-left text-amber-400 mr-1"></i> Reset</button>
+      </div>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar text-xs">
+        <button onclick="applyFilter('none')" class="px-3.5 py-1.5 bg-white/10 text-white rounded-full shrink-0">Normal</button>
+        <button onclick="applyFilter('contrast(140%) saturate(135%)')" class="px-3.5 py-1.5 bg-white/5 text-slate-300 rounded-full shrink-0">Vívido</button>
+        <button onclick="applyFilter('brightness(125%)')" class="px-3.5 py-1.5 bg-white/5 text-slate-300 rounded-full shrink-0">Brillo+</button>
+        <button onclick="applyFilter('grayscale(100%)')" class="px-3.5 py-1.5 bg-white/5 text-slate-300 rounded-full shrink-0">B/N</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal para añadir texto al canvas -->
+  <div id="textPromptModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-5">
+    <div onclick="closeTextPrompt()" class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-xs glass rounded-3xl p-5 border border-white/15">
+      <h4 class="font-display font-bold text-sm text-white mb-3">Añadir texto</h4>
+      <input type="text" id="canvasTextInput" placeholder="Ej. 120 FPS con Sodium..." class="w-full px-3.5 py-2.5 bg-black/40 border border-white/15 rounded-2xl text-sm text-white mb-3 focus:outline-none focus:border-emerald-500" />
+      <div class="flex gap-2">
+        <button onclick="closeTextPrompt()" class="flex-1 py-2.5 rounded-xl bg-white/5 text-xs text-slate-300">Cancelar</button>
+        <button onclick="confirmAddText()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-xs font-bold text-white">Añadir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación para eliminar publicación -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-5">
+    <div onclick="closeConfirmModal()" class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-[300px] glass rounded-3xl p-5 text-center border border-white/15">
+      <h4 class="font-display font-bold text-sm text-white">¿Eliminar publicación?</h4>
+      <p class="text-xs text-slate-400 mt-1.5 mb-4">Se borrará también el archivo del modpack.</p>
+      <div class="flex gap-2">
+        <button onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-white/5 text-xs text-slate-300">Cancelar</button>
+        <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-xs font-bold text-white">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'dropmc_state_v1';
+    const DB_NAME = 'DropMCFilesDB';
+    const STORE_NAME = 'modpacks';
+
+    // Banner SVG de bienvenida en Data URL (funciona sin conexión y sin errores de carga)
+    const WELCOME_BANNER = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#064e3b"/>
+            <stop offset="50%" stop-color="#0f172a"/>
+            <stop offset="100%" stop-color="#312e81"/>
+          </linearGradient>
+          <linearGradient id="acc" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#10b981"/>
+            <stop offset="100%" stop-color="#6366f1"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="420" fill="url(#bg)"/>
+        <g opacity="0.14" stroke="#34d399" stroke-width="1">
+          <path d="M0 100h800M0 200h800M0 300h800M100 0v420M200 0v420M300 0v420M400 0v420M500 0v420M600 0v420M700 0v420"/>
+        </g>
+        <circle cx="400" cy="180" r="95" fill="url(#acc)" opacity="0.22"/>
+        <rect x="360" y="140" width="80" height="80" rx="18" fill="url(#acc)"/>
+        <text x="400" y="191" font-family="sans-serif" font-weight="800" font-size="34" text-anchor="middle" fill="#ffffff">MC</text>
+        <text x="400" y="290" font-family="sans-serif" font-weight="800" font-size="40" text-anchor="middle" fill="#ffffff">Drop<tspan fill="#34d399">MC</tspan></text>
+        <text x="400" y="328" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#cbd5e1">Comunidad &amp; Launcher de Modpacks Java</text>
+      </svg>`
+    );
+
+    // ---------- INDEXED DB PARA ARCHIVOS .MRPACK / .ZIP ----------
+    function openFilesDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveModpackBlob(id, blob) {
+      const db = await openFilesDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(blob, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getModpackBlob(id) {
+      const db = await openFilesDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function deleteModpackBlob(id) {
+      const db = await openFilesDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // ---------- ESTADO INICIAL ----------
+    const defaultState = {
+      inviteCode: 'DROPMC2026',
+      currentUser: null,
+      users: [
+        { uid: 'u1', name: 'Admin DropMC', email: 'admin@dropmc.gg', pass: '123456', role: 'admin', initial: 'AD' }
+      ],
+      posts: [
+        {
+          id: 'p_welcome',
+          authorId: 'u1',
+          authorName: 'Admin DropMC',
+          authorRole: 'admin',
+          authorInitial: 'AD',
+          title: 'Bienvenido a DropMC Launcher',
+          text: 'Sube tus modpacks en formato .mrpack o .zip junto con capturas del juego. Pulsa el botón "Probar Modpack" en cualquier publicación para importarlo y lanzarlo directo en Minecraft Java.',
+          imageUrl: WELCOME_BANNER,
+          modpack: null,
+          createdAt: Date.now() - 600000,
+          likes: ['u1'],
+          comments: []
+        }
+      ]
+    };
+
+    let state = loadState();
+    let authMode = 'login';
+    let finalEditedDataUrl = null;
+    let selectedModpack = null;
+    let postToDeleteId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultState));
+          return structuredClone(defaultState);
+        }
+        return JSON.parse(raw);
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // ---------- UTILIDADES ----------
+    let toastTimer;
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      document.getElementById('toastIcon').className = type === 'error'
+        ? 'fa-solid fa-circle-exclamation text-rose-400'
+        : 'fa-solid fa-circle-check text-emerald-400';
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2800);
+    }
+
+    function timeAgo(ts) {
+      const diff = Math.floor((Date.now() - ts) / 1000);
+      if (diff < 60) return 'Ahora';
+      if (diff < 3600) return `Hace ${Math.floor(diff / 60)} min`;
+      if (diff < 86400) return `Hace ${Math.floor(diff / 3600)} h`;
+      return `Hace ${Math.floor(diff / 86400)} d`;
+    }
+
+    function getRoleBadge(role) {
+      if (role === 'admin') return '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25 font-semibold">👑 Admin</span>';
+      if (role === 'mod') return '<span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 font-semibold">🛡️ Mod</span>';
+      return '<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-400 border border-white/10">Tester</span>';
+    }
+
+    function getRingClass(role) {
+      return role === 'admin' ? 'avatar-ring-admin' : (role === 'mod' ? 'avatar-ring-mod' : 'avatar-ring-user');
+    }
+
+    // ---------- AUTENTICACIÓN Y SESIÓN ----------
+    function getCurrentUser() {
+      if (!state.currentUser) return null;
+      return state.users.find(u => u.uid === state.currentUser) || null;
+    }
+
+    function enterApp() {
+      const user = getCurrentUser();
+      const authScreen = document.getElementById('authScreen');
+      const appScreen = document.getElementById('appScreen');
+      const hintCode = document.getElementById('hintInviteCode');
+
+      if (hintCode) hintCode.textContent = state.inviteCode;
+
+      if (!user) {
+        appScreen.classList.add('hidden');
+        authScreen.classList.remove('hidden');
+        return;
+      }
+
+      authScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+
+      const roleLabel = user.role === 'admin' ? '👑 Admin' : (user.role === 'mod' ? '🛡️ Mod' : 'Tester');
+      document.getElementById('userBadge').textContent = `${user.name} • ${roleLabel}`;
+
+      const miniAvatar = document.getElementById('composerMiniAvatar');
+      if (miniAvatar) {
+        miniAvatar.className = `w-10 h-10 rounded-full p-[2px] ${getRingClass(user.role)} shrink-0`;
+        miniAvatar.innerHTML = `<div class="w-full h-full rounded-full bg-obsidian flex items-center justify-center font-display font-bold text-xs text-white">${user.initial}</div>`;
+      }
+
+      const adminPanel = document.getElementById('adminPanel');
+      if (user.role === 'admin') {
+        adminPanel.classList.remove('hidden');
+        document.getElementById('inviteCodeInput').value = state.inviteCode;
+      } else {
+        adminPanel.classList.add('hidden');
+      }
+
+      renderStories();
+      renderPosts();
+      renderMembers();
+    }
+
+    window.switchAuthTab = (mode) => {
+      authMode = mode;
+      const errEl = document.getElementById('authError');
+      const regFields = document.getElementById('registerFields');
+      const tabLogin = document.getElementById('tabLogin');
+      const tabRegister = document.getElementById('tabRegister');
+      const submitBtn = document.getElementById('authSubmitBtn');
+
+      errEl.classList.add('hidden');
+      if (mode === 'login') {
+        regFields.classList.add('hidden');
+        tabLogin.className = 'py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white transition';
+        tabRegister.className = 'py-2.5 text-xs font-semibold rounded-xl text-slate-400 transition';
+        submitBtn.textContent = 'Entrar a DropMC';
+      } else {
+        regFields.classList.remove('hidden');
+        tabRegister.className = 'py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white transition';
+        tabLogin.className = 'py-2.5 text-xs font-semibold rounded-xl text-slate-400 transition';
+        submitBtn.textContent = 'Crear Cuenta';
+      }
+    };
+
+    document.getElementById('authForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('authEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('authPass').value;
+      const errEl = document.getElementById('authError');
+      errEl.classList.add('hidden');
+
+      if (authMode === 'login') {
+        const user = state.users.find(u => u.email.toLowerCase() === email && u.pass === pass);
+        if (!user) {
+          errEl.textContent = 'Correo o contraseña incorrectos.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        state.currentUser = user.uid;
+        saveState();
+        enterApp();
+        showToast(`Bienvenido, ${user.name}`);
+      } else {
+        const name = document.getElementById('regName').value.trim();
+        const code = document.getElementById('regCode').value.trim();
+        if (!name) {
+          errEl.textContent = 'Escribe tu nick de jugador.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (code !== state.inviteCode) {
+          errEl.textContent = 'Código de invitación incorrecto.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (state.users.some(u => u.email.toLowerCase() === email)) {
+          errEl.textContent = 'Ese correo ya está registrado.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const initial = name.split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || 'MC';
+        const newUser = {
+          uid: 'u_' + Date.now(),
+          name,
+          email,
+          pass,
+          role: 'user',
+          initial
+        };
+        state.users.push(newUser);
+        state.currentUser = newUser.uid;
+        saveState();
+        enterApp();
+        showToast('Cuenta creada con éxito');
+      }
+    });
+
+    window.logout = () => {
+      state.currentUser = null;
+      saveState();
+      enterApp();
+      showToast('Sesión cerrada');
+    };
+
+    // ---------- NAVEGACIÓN Y MODALES ----------
+    window.showSection = (sec) => {
+      const feed = document.getElementById('sectionFeed');
+      const members = document.getElementById('sectionMembers');
+      const navFeed = document.getElementById('navFeed');
+      const navMembers = document.getElementById('navMembers');
+
+      feed.classList.toggle('hidden', sec !== 'feed');
+      members.classList.toggle('hidden', sec !== 'members');
+
+      navFeed.className = sec === 'feed'
+        ? 'flex flex-col items-center gap-1 text-emerald-400 w-16 transition'
+        : 'flex flex-col items-center gap-1 text-slate-400 w-16 transition';
+      navMembers.className = sec === 'members'
+        ? 'flex flex-col items-center gap-1 text-emerald-400 w-16 transition'
+        : 'flex flex-col items-center gap-1 text-slate-400 w-16 transition';
+    };
+
+    window.openComposer = () => document.getElementById('composerModal').classList.remove('hidden');
+    window.closeComposer = () => document.getElementById('composerModal').classList.add('hidden');
+
+    window.openNativeLauncher = () => {
+      if (window.DropMCBridge && typeof window.DropMCBridge.openLauncher === 'function') {
+        window.DropMCBridge.openLauncher();
+      } else {
+        showToast('Modo vista previa web: Puente nativo listo para APK');
+      }
+    };
+
+    // ---------- SELECCIÓN DE MODPACK (.MRPACK / .ZIP) ----------
+    window.handleModpackSelect = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById('modpackFilePreview').classList.remove('hidden');
+      document.getElementById('mpFileName').textContent = file.name;
+      document.getElementById('mpFileMeta').textContent = 'Leyendo metadatos del modpack...';
+
+      let mcVersion = 'Java Edition';
+      let loader = file.name.endsWith('.mrpack') ? 'Modrinth Pack' : 'Modpack ZIP';
+      let modCount = 0;
+
+      try {
+        const zip = await JSZip.loadAsync(file);
+        if (zip.file('modrinth.index.json')) {
+          const idx = JSON.parse(await zip.file('modrinth.index.json').async('string'));
+          const deps = idx.dependencies || {};
+          if (deps.minecraft) mcVersion = `MC ${deps.minecraft}`;
+          if (deps['fabric-loader']) loader = `Fabric ${deps['fabric-loader']}`;
+          else if (deps.neoforge) loader = `NeoForge ${deps.neoforge}`;
+          else if (deps.forge) loader = `Forge ${deps.forge}`;
+          else if (deps.quilt) loader = `Quilt ${deps.quilt}`;
+          modCount = Array.isArray(idx.files) ? idx.files.length : 0;
+          if (idx.name && !document.getElementById('modpackTitleInput').value.trim()) {
+            document.getElementById('modpackTitleInput').value = idx.name;
+          }
+        } else if (zip.file('manifest.json')) {
+          const mf = JSON.parse(await zip.file('manifest.json').async('string'));
+          if (mf.minecraft?.version) mcVersion = `MC ${mf.minecraft.version}`;
+          if (mf.minecraft?.modLoaders?.[0]?.id) loader = mf.minecraft.modLoaders[0].id;
+          modCount = Array.isArray(mf.files) ? mf.files.length : 0;
+          if (mf.name && !document.getElementById('modpackTitleInput').value.trim()) {
+            document.getElementById('modpackTitleInput').value = mf.name;
+          }
+        }
+      } catch (err) {
+        console.warn('No se pudo leer manifiesto:', err);
+      }
+
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+      const metaText = `${mcVersion} • ${loader}${modCount ? ` • ${modCount} mods` : ''} (${sizeMB} MB)`;
+      document.getElementById('mpFileMeta').textContent = metaText;
+      selectedModpack = { file, fileName: file.name, mcVersion, loader, modCount, sizeMB };
+    };
+
+    window.clearModpackFile = () => {
+      selectedModpack = null;
+      document.getElementById('modpackInput').value = '';
+      document.getElementById('modpackFilePreview').classList.add('hidden');
+    };
+
+    window.toggleUrlInput = () => {
+      document.getElementById('urlInputBox').classList.toggle('hidden');
+    };
+
+    // ---------- PUBLICACIONES, LIKES, COMENTARIOS Y MODPACKS ----------
+    window.createPost = async () => {
+      const user = getCurrentUser();
+      if (!user) return;
+
+      const title = document.getElementById('modpackTitleInput').value.trim();
+      const text = document.getElementById('postText').value.trim();
+      const urlVal = document.getElementById('modpackUrlInput').value.trim();
+
+      if (!title && !text && !finalEditedDataUrl && !selectedModpack && !urlVal) {
+        showToast('Añade un modpack, captura o descripción', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('publishBtn');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+
+      try {
+        const postId = 'p_' + Date.now();
+        let modpackMeta = null;
+
+        if (selectedModpack) {
+          await saveModpackBlob(postId, selectedModpack.file);
+          modpackMeta = {
+            source: 'local',
+            fileName: selectedModpack.fileName,
+            mcVersion: selectedModpack.mcVersion,
+            loader: selectedModpack.loader,
+            modCount: selectedModpack.modCount,
+            sizeMB: selectedModpack.sizeMB
+          };
+        } else if (urlVal) {
+          const cleanName = urlVal.split('/').pop().split('?')[0] || 'modpack.mrpack';
+          modpackMeta = {
+            source: 'url',
+            url: urlVal,
+            fileName: cleanName,
+            mcVersion: 'Enlace Externo',
+            loader: cleanName.endsWith('.mrpack') ? 'Modrinth Pack' : 'Archivo ZIP',
+            modCount: 0,
+            sizeMB: ''
+          };
+        }
+
+        const newPost = {
+          id: postId,
+          authorId: user.uid,
+          authorName: user.name,
+          authorRole: user.role,
+          authorInitial: user.initial,
+          title,
+          text,
+          imageUrl: finalEditedDataUrl || '',
+          modpack: modpackMeta,
+          createdAt: Date.now(),
+          likes: [],
+          comments: []
+        };
+
+        state.posts.unshift(newPost);
+        saveState();
+
+        // Limpiar formulario
+        document.getElementById('modpackTitleInput').value = '';
+        document.getElementById('postText').value = '';
+        document.getElementById('modpackUrlInput').value = '';
+        document.getElementById('urlInputBox').classList.add('hidden');
+        clearImage();
+        clearModpackFile();
+        closeComposer();
+        renderPosts();
+        showToast('Publicación creada en DropMC');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al guardar la publicación', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Publicar';
+      }
+    };
+
+    window.toggleLike = (postId) => {
+      const user = getCurrentUser();
+      if (!user) return;
+      const post = state.posts.find(p => p.id === postId);
+      if (!post) return;
+      const idx = post.likes.indexOf(user.uid);
+      if (idx === -1) post.likes.push(user.uid);
+      else post.likes.splice(idx, 1);
+      saveState();
+      renderPosts();
+    };
+
+    window.addComment = (postId) => {
+      const user = getCurrentUser();
+      if (!user) return;
+      const input = document.getElementById(`cInp-${postId}`);
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      const post = state.posts.find(p => p.id === postId);
+      if (!post) return;
+      post.comments.push({
+        id: 'c_' + Date.now(),
+        authorId: user.uid,
+        authorName: user.name,
+        text
+      });
+      saveState();
+      renderPosts();
+    };
+
+    window.askDeletePost = (postId) => {
+      postToDeleteId = postId;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    };
+
+    window.closeConfirmModal = () => {
+      postToDeleteId = null;
+      document.getElementById('confirmModal').classList.add('hidden');
+    };
+
+    document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+      if (!postToDeleteId) return;
+      const idToDelete = postToDeleteId;
+      state.posts = state.posts.filter(p => p.id !== idToDelete);
+      saveState();
+      try { await deleteModpackBlob(idToDelete); } catch {}
+      closeConfirmModal();
+      renderPosts();
+      showToast('Publicación eliminada');
+    });
+
+    window.testModpack = async (postId) => {
+      const post = state.posts.find(p => p.id === postId);
+      if (!post || !post.modpack) return;
+
+      const mp = post.modpack;
+      if (mp.source === 'url' && mp.url) {
+        if (window.DropMCBridge && typeof window.DropMCBridge.importModpackUrl === 'function') {
+          window.DropMCBridge.importModpackUrl(mp.url, mp.fileName);
+        } else {
+          window.open(mp.url, '_blank', 'noopener');
+        }
+        showToast(`Abriendo ${mp.fileName}...`);
+        return;
+      }
+
+      try {
+        const blob = await getModpackBlob(postId);
+        if (!blob) {
+          showToast('Archivo no encontrado en el dispositivo', 'error');
+          return;
+        }
+        if (window.DropMCBridge && typeof window.DropMCBridge.importModpack === 'function') {
+          const reader = new FileReader();
+          reader.onload = () => {
+            window.DropMCBridge.importModpack(mp.fileName, reader.result);
+            showToast(`Enviado al launcher: ${mp.fileName}`);
+          };
+          reader.readAsDataURL(blob);
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = mp.fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast(`Descargando ${mp.fileName}...`);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error al cargar el modpack', 'error');
+      }
+    };
+
+    // ---------- RENDERIZADO ----------
+    function renderStories() {
+      const strip = document.getElementById('storiesStrip');
+      if (!strip) return;
+      strip.innerHTML = state.users.map(u => `
+        <div class="flex flex-col items-center gap-1.5 shrink-0">
+          <div class="w-14 h-14 rounded-full p-[2.5px] ${getRingClass(u.role)}">
+            <div class="w-full h-full rounded-full bg-obsidian flex items-center justify-center font-display font-bold text-sm text-white">${u.initial}</div>
+          </div>
+          <span class="text-[11px] text-slate-300 font-medium max-w-[62px] truncate">${u.name.split(' ')[0]}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderPosts() {
+      const user = getCurrentUser();
+      if (!user) return;
+      document.getElementById('postsList').innerHTML = state.posts.map(p => {
+        const liked = p.likes.includes(user.uid);
+        const canDel = user.role === 'admin' || user.role === 'mod' || p.authorId === user.uid;
+        return `
+          <article class="glass rounded-3xl p-4 space-y-3 shadow-lg">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-full p-[2px] ${getRingClass(p.authorRole)}">
+                  <div class="w-full h-full rounded-full bg-obsidian flex items-center justify-center font-bold text-xs">${p.authorInitial}</div>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-display font-bold text-sm text-white">${p.authorName}</span>
+                    ${getRoleBadge(p.authorRole)}
+                  </div>
+                  <p class="text-[11px] text-slate-400">${timeAgo(p.createdAt)}</p>
+                </div>
+              </div>
+              ${canDel ? `<button onclick="askDeletePost('${p.id}')" class="text-slate-500 hover:text-rose-400 p-2"><i class="fa-regular fa-trash-can text-xs"></i></button>` : ''}
+            </div>
+            ${p.title ? `<h3 class="font-display font-extrabold text-base text-emerald-300">${p.title}</h3>` : ''}
+            ${p.text ? `<p class="text-[13.5px] text-slate-200 whitespace-pre-line">${p.text}</p>` : ''}
+            ${p.imageUrl ? `<img src="${p.imageUrl}" class="w-full max-h-80 object-cover rounded-2xl border border-white/10" alt="Captura" />` : ''}
+            ${p.modpack ? `
+              <div class="rounded-2xl bg-emerald-950/50 border border-emerald-500/35 p-3.5 space-y-2.5">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-box-open text-lg"></i></div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-white truncate">${p.modpack.fileName}</p>
+                    <p class="text-[11px] text-emerald-300">${p.modpack.mcVersion} • ${p.modpack.loader}${p.modpack.sizeMB ? ` • ${p.modpack.sizeMB} MB` : ''}</p>
+                  </div>
+                </div>
+                <button onclick="testModpack('${p.id}')" class="w-full py-2.5 rounded-xl play-btn-gradient text-xs font-display font-extrabold text-white flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                  <i class="fa-solid fa-play"></i> PROBAR MODPACK EN MINECRAFT
+                </button>
+              </div>
+            ` : ''}
+            <div class="flex items-center gap-5 pt-2 border-t border-white/5 text-xs">
+              <button onclick="toggleLike('${p.id}')" class="flex items-center gap-1.5 font-semibold ${liked ? 'text-rose-400' : 'text-slate-400'}">
+                <i class="${liked ? 'fa-solid' : 'fa-regular'} fa-heart text-base"></i> ${p.likes.length}
+              </button>
+              <span class="text-slate-400"><i class="fa-regular fa-comment text-base mr-1"></i> ${p.comments.length}</span>
+            </div>
+            <div class="space-y-1.5">
+              ${p.comments.map(c => `<div class="bg-black/30 rounded-xl px-3 py-1.5 text-xs"><span class="font-semibold text-emerald-300">${c.authorName}:</span> ${c.text}</div>`).join('')}
+              <div class="flex gap-2 pt-1">
+                <input id="cInp-${p.id}" placeholder="Comentar..." class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+                <button onclick="addComment('${p.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white">Enviar</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderMembers() {
+      document.getElementById('membersCount').textContent = `${state.users.length} miembros`;
+      document.getElementById('membersList').innerHTML = state.users.map(u => `
+        <div class="flex items-center justify-between bg-black/30 p-3 rounded-2xl border border-white/5">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full p-[2px] ${getRingClass(u.role)}"><div class="w-full h-full rounded-full bg-obsidian flex items-center justify-center font-bold text-xs">${u.initial}</div></div>
+            <div><p class="text-sm font-semibold text-white">${u.name}</p>${getRoleBadge(u.role)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.updateInviteCode = () => {
+      const c = document.getElementById('inviteCodeInput').value.trim();
+      if (c) {
+        state.inviteCode = c;
+        saveState();
+        const hint = document.getElementById('hintInviteCode');
+        if (hint) hint.textContent = c;
+        showToast('Código guardado');
+      }
+    };
+
+    // ---------- EDITOR DE IMÁGENES ----------
+    let originalImg = new Image(), currentFilter = 'none', currentRotation = 0, isDrawing = false;
+    const canvas = document.getElementById('editorCanvas'), ctx = canvas.getContext('2d');
+
+    window.handleImageSelect = (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = (ev) => {
+        originalImg.onload = () => { currentFilter = 'none'; currentRotation = 0; openEditor(); renderBaseCanvas(); };
+        originalImg.src = ev.target.result;
+      };
+      r.readAsDataURL(file);
+    };
+
+    window.openEditor = () => document.getElementById('editorModal').classList.remove('hidden');
+    window.closeEditor = () => document.getElementById('editorModal').classList.add('hidden');
+
+    function renderBaseCanvas() {
+      const maxW = 800; let w = originalImg.width, h = originalImg.height;
+      if (w > maxW) { h = (maxW / w) * h; w = maxW; }
+      canvas.width = currentRotation % 180 !== 0 ? h : w;
+      canvas.height = currentRotation % 180 !== 0 ? w : h;
+      ctx.save(); ctx.filter = currentFilter; ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((currentRotation * Math.PI) / 180); ctx.drawImage(originalImg, -w / 2, -h / 2, w, h); ctx.restore();
+    }
+
+    window.setDrawColor = (hex) => { document.getElementById('drawColor').value = hex; };
+    window.applyFilter = (f) => { currentFilter = f; renderBaseCanvas(); };
+    window.rotateImage = () => { currentRotation = (currentRotation + 90) % 360; renderBaseCanvas(); };
+    window.resetCanvas = () => { currentFilter = 'none'; currentRotation = 0; renderBaseCanvas(); };
+    window.addTextToCanvas = () => document.getElementById('textPromptModal').classList.remove('hidden');
+    window.closeTextPrompt = () => document.getElementById('textPromptModal').classList.add('hidden');
+
+    window.confirmAddText = () => {
+      const t = document.getElementById('canvasTextInput').value.trim(); closeTextPrompt(); if (!t) return;
+      ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = document.getElementById('drawColor').value;
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 5; ctx.textAlign = 'center';
+      ctx.strokeText(t, canvas.width / 2, canvas.height - 45); ctx.fillText(t, canvas.width / 2, canvas.height - 45);
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDrawing = true; const r = canvas.getBoundingClientRect();
+      ctx.beginPath(); ctx.moveTo((e.clientX - r.left) * (canvas.width / r.width), (e.clientY - r.top) * (canvas.height / r.height));
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return; const r = canvas.getBoundingClientRect();
+      ctx.strokeStyle = document.getElementById('drawColor').value; ctx.lineWidth = Number(document.getElementById('brushSize').value);
+      ctx.lineCap = 'round'; ctx.lineTo((e.clientX - r.left) * (canvas.width / r.width), (e.clientY - r.top) * (canvas.height / r.height)); ctx.stroke();
+    });
+    canvas.addEventListener('pointerup', () => isDrawing = false);
+
+    window.saveEditedImage = () => {
+      finalEditedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      document.getElementById('finalImagePreview').src = finalEditedDataUrl;
+      document.getElementById('previewContainer').classList.remove('hidden'); closeEditor();
+    };
+
+    window.clearImage = () => {
+      finalEditedDataUrl = null; document.getElementById('galleryInput').value = '';
+      document.getElementById('previewContainer').classList.add('hidden');
+    };
+
+    // ---------- INICIALIZACIÓN ----------
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => {
+        document.getElementById('loadingScreen').classList.add('hidden');
+        enterApp();
+      }, 500);
+    });
+  </script>
+</body>
+</html>
