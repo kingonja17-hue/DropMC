@@ -428,7 +428,9 @@ class MainActivity : BaseAppCompatActivity() {
                         modpackImportViewModel.confirmUseMobileData(use)
                     }
                 )
-
+DropMCOverlay(
+    modpackImportViewModel = modpackImportViewModel
+)
                 //游戏日志分享菜单
                 val logFile = logShareViewModel.currentLogFile
                 if (logShareViewModel.showMenu && logFile != null) {
