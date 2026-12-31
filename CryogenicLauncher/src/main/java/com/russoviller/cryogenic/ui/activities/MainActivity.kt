@@ -75,6 +75,7 @@ import com.russoviller.cryogenic.ui.screens.content.elements.LaunchGameOperation
 import com.russoviller.cryogenic.ui.screens.content.navigateToLogView
 import com.russoviller.cryogenic.ui.screens.content.navigateToWeb
 import com.russoviller.cryogenic.ui.screens.main.MainScreen
+import com.russoviller.cryogenic.ui.screens.dropmc.DropMCOverlay
 import com.russoviller.cryogenic.ui.screens.main.crashlogs.LogShareMenu
 import com.russoviller.cryogenic.ui.screens.main.crashlogs.LogShareMenuOperation
 import com.russoviller.cryogenic.ui.screens.main.crashlogs.ShareLinkOperation
