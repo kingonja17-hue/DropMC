@@ -106,9 +106,10 @@ fun DropMCOverlay(
                                     filePathCallback?.onReceiveValue(null)
                                     filePathCallback = null
                                 }
-                                return true
-                            }
-                        }                        addJavascriptInterface(object {
+                                                            return true
+                        }
+                    }
+                    addJavascriptInterface(object {
                             @JavascriptInterface
                             fun openLauncher() {
                                 scope.launch(Dispatchers.Main) {
